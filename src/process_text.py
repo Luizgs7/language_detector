@@ -1,29 +1,58 @@
+import re
+from collections import Counter
+from typing import Any, Dict, List, Tuple, Union
+from urllib.parse import urlparse
+import pathlib
+
+import pandas as pd
 import requests
 from requests.exceptions import RequestException
 from unidecode import unidecode
-import re
-import pandas as pd
-from urllib.parse import urlparse
 
 
+# Variáveis de configuração
+TIMEOUT = 10
+DATA_DIR = pathlib.Path(__file__).parent.parent / "data"
+CSV_FILE = DATA_DIR / "letter_frequency.csv"
 
+# Input da URL do texto a ser analisado
 url = input("Digite a URL do texto a ser analisado: ").strip()
 
-def import_text_references():
-    ref = pd.read_csv("data/letter_frequency.csv", index_col=0, sep=';')
+
+def import_text_references() -> pd.DataFrame:
+    """
+    Carrega e processa o arquivo CSV de frequências de letras de referência.
+    
+    Returns:
+        pd.DataFrame: DataFrame com frequências normalizadas por idioma.
+    """
+    ref = pd.read_csv(CSV_FILE, index_col=0, sep=';')
 
     # Converter valores percentuais para decimais
     for col in ref.columns:
         ref[col] = ref[col].astype(str).str.replace('%', '').str.replace('*', '').astype(float) / 100
     return ref
 
-def import_text_from_url(url):
+def import_text_from_url(url: str) -> str:
+    """
+    Baixa e extrai texto de uma URL, removendo tags HTML e scripts.
+    
+    Args:
+        url (str): URL do texto a ser baixado.
+    
+    Returns:
+        str: Texto extraído e limpo.
+    
+    Raises:
+        ValueError: Se a URL for inválida ou o conteúdo não for textual.
+        RuntimeError: Se houver falha no acesso à URL.
+    """
     parsed_url = urlparse(url)
     if not parsed_url.scheme or not parsed_url.netloc:
         raise ValueError(f"URL inválida: {url}")
 
     try:
-        response = requests.get(url, timeout=10)
+        response = requests.get(url, timeout=TIMEOUT)
         response.raise_for_status()
     except RequestException as exc:
         raise RuntimeError(f"Falha ao acessar o URL {url}: {exc}") from exc
@@ -38,12 +67,30 @@ def import_text_from_url(url):
     texto = re.sub(r'\s+', ' ', texto).strip()
     return texto
 
-def limpar_texto(texto):
+def limpar_texto(texto: str) -> str:
+    """
+    Remove acentos e caracteres não alfabéticos do texto, deixando apenas letras e espaços.
+    
+    Args:
+        texto (str): Texto original.
+    
+    Returns:
+        str: Texto limpo.
+    """
     texto_sem_acentos = unidecode(texto)
     texto_limpo = re.sub(r'[^a-zA-Z\s]', '', texto_sem_acentos)
     return texto_limpo
 
-def frequencia_letras(texto):
+def frequencia_letras(texto: str) -> Dict[str, int]:
+    """
+    Calcula a frequência de letras alfabéticas em minúsculas no texto.
+    
+    Args:
+        texto (str): Texto a ser analisado.
+    
+    Returns:
+        Dict[str, int]: Dicionário com letras como chaves e contagens como valores.
+    """
     frequencia = {}
     for letra in texto:
         if letra.isalpha():
@@ -51,7 +98,16 @@ def frequencia_letras(texto):
             frequencia[letra] = frequencia.get(letra, 0) + 1
     return frequencia
 
-def detectar_idioma_completo(texto):
+def detectar_idioma_completo(texto: str) -> Dict[str, Any]:
+    """
+    Detecta o idioma do texto baseado na frequência de letras usando distância euclidiana.
+    
+    Args:
+        texto (str): Texto limpo para análise.
+    
+    Returns:
+        Dict[str, Any]: Dicionário com idioma detectado, confiança, distância, top 3 e diferença para o segundo.
+    """
     # Importa frequencias de Referência para cada idioma
     ref = import_text_references()
 
